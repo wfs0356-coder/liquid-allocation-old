@@ -22,6 +22,7 @@ header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid v
 .seg{display:flex;background:#f1f2f4;border-radius:12px;padding:4px;margin:0 auto}
 .tab{padding:8px 16px;border-radius:9px;cursor:pointer;font-weight:700;color:#555;white-space:nowrap}
 .tab.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.cnt[hidden]{display:none!important}
 .cnt{display:inline-block;margin-left:5px;padding:0 6px;border-radius:9px;background:var(--no);color:#fff;font-size:11px;line-height:17px}
 .status{font-size:12px;color:var(--sub);white-space:nowrap}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#bbb;margin-right:4px;vertical-align:1px}
@@ -100,6 +101,13 @@ tr.pend td{background:#fffaf0}
 .sbtn{padding:15px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;text-align:left}
 .sbtn:hover{border-color:var(--ink)}
 .mclose{display:none}
+.card .from{font-size:11px;font-weight:800;color:#ff6a00}
+.take{display:flex;gap:6px;align-items:center;margin-top:8px}
+.take input{width:52px;height:32px;text-align:center;border:1.5px solid var(--line);border-radius:8px;font-weight:900}
+.take .btn{flex:1;padding:7px 8px}
+.card.done{opacity:.55}
+.reg td:first-child{white-space:normal;font-weight:700}
+.taken{font-size:11.5px;color:var(--sub)}
 @media (max-width:1000px){.lay{grid-template-columns:1fr}.side{position:fixed;inset:auto 0 0 0;top:auto;max-height:82vh;border-radius:18px 18px 0 0;z-index:15;box-shadow:0 -6px 24px rgba(0,0,0,.18)}.side.hide{display:none}.mclose{display:inline-block}.seg{margin:0;order:9;width:100%;overflow-x:auto}}
 @media (max-width:560px){.grid{grid-template-columns:repeat(2,1fr)}main{padding:10px}.hb{padding:8px 10px;gap:8px}.tab{padding:8px 11px}}
 </style>
@@ -113,6 +121,7 @@ tr.pend td{background:#fffaf0}
   <div class="seg">
     <div class="tab on" data-tab="pick">액상 요청</div>
     <div class="tab" data-tab="inbox">받은 요청<span class="cnt" id="inCnt" hidden></span></div>
+    <div class="tab" data-tab="surplus">불용 재고</div>
     <div class="tab" data-tab="live">전체 현황</div>
     <div class="tab" data-tab="result">이동 지시서</div>
   </div>
@@ -138,6 +147,18 @@ tr.pend td{background:#fffaf0}
   <section id="inbox" hidden>
     <div class="panel"><div class="ph"><h2>받은 요청</h2><span class="small">보낼 수량을 확인하고 [보내기] 또는 [거절]. 보낸 뒤에도 수정 가능합니다.</span></div><div class="ovx"><table id="inList"></table></div></div>
   </section>
+  <section id="surplus" hidden>
+    <div class="panel mb">
+      <div class="ph"><h2>다른 매장 불용 재고</h2><span class="small">원하는 수량을 넣고 [가져가기]를 누르면 바로 확정되어 이동 지시서에 들어갑니다.</span></div>
+      <div class="chips" id="spChips"></div>
+      <div class="grid" id="spList"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>우리 매장 불용 등록</h2><span class="small">불용으로 판단한 액상에 수량을 넣으면 다른 매장에 바로 보입니다. 0이면 등록 취소.</span></div>
+      <div class="srch"><input type="search" id="spQ" placeholder="우리 매장 액상 검색"><button class="tg chip" id="spMine">등록한 것만</button></div>
+      <div class="ovx" style="margin-top:10px"><table class="reg" id="spReg"></table></div>
+    </div>
+  </section>
   <section id="live" hidden>
     <div class="panel mb"><div class="ph"><h2>매장별 현황</h2></div><div class="ovx" id="liveStore"></div></div>
     <div class="panel"><div class="ph"><h2>전체 요청 목록</h2><span class="small">최근순</span></div><div class="ovx" id="liveList"></div></div>
@@ -158,7 +179,7 @@ var cfg={apiKey:"AIzaSyCp5sj3g1l399NRgVHdcMKJ9PAvzxfDuOU",authDomain:"wevape-liq
 var $=function(id){return document.getElementById(id)};
 var me=-1;try{var sv=localStorage.getItem('alloc_store');if(sv!==null&&sv!==''&&+sv>=0&&+sv<N)me=+sv;}catch(e){}
 var T={},edits={},timers={},cur=null,filt={f:'all',q:''},col=null,inDraft={};
-var tab='pick';
+var tab='pick',SP={},spCol=null,spF={store:'all',q:'',mine:false},spEdits={},spTimers={};
 
 function sIdx(name){return S.indexOf(name);}
 function tid(to,code,from){return S[to]+'__'+code+'__'+S[from];}
@@ -177,7 +198,7 @@ function head(tb,arr){var h=el('tr');arr.forEach(function(x){var th=el('th',x[1]
 function nameOf(code){return byCode[code]?byCode[code][1]:code;}
 
 function showMe(){$('me').textContent=me>=0?S[me]:'매장 선택';}
-function openGate(){var g=$('gbtns');g.textContent='';S.forEach(function(s,i){var b=el('button','sbtn',s);b.addEventListener('click',function(){me=i;edits={};inDraft={};cur=null;try{localStorage.setItem('alloc_store',String(me));}catch(e){}$('gate').hidden=true;showMe();renderAll();});g.appendChild(b);});$('gate').hidden=false;}
+function openGate(){var g=$('gbtns');g.textContent='';S.forEach(function(s,i){var b=el('button','sbtn',s);b.addEventListener('click',function(){me=i;edits={};inDraft={};cur=null;spEdits={};try{localStorage.setItem('alloc_store',String(me));}catch(e){}$('gate').hidden=true;showMe();renderAll();});g.appendChild(b);});$('gate').hidden=false;}
 function setStatus(on,t){$('dot').className='dot '+(on?'on':'off');$('status').textContent=t;}
 $('asof').textContent='큰 숫자 = 다른 매장에 있는 재고 · 포스 '+D.asOf+' 기준, 판매는 최근 3개월. 카드를 누르면 매장별로 골라 요청할 수 있습니다.';
 
@@ -191,7 +212,7 @@ function renderPick(){
   docs().forEach(function(d){if(d.to===S[me]){kinds[d.item]=1;cnt+=d.qty;}});
   Object.keys(edits).forEach(function(k){var p=k.split('__');var d=T[tid(me,p[0],+p[1])];cnt+=edits[k]-(d?d.qty:0);if(edits[k]>0)kinds[p[0]]=1;});
   $('mysum').textContent='내 요청 '+Object.keys(kinds).length+'종 · '+cnt+'개';
-  Array.prototype.forEach.call(document.querySelectorAll('.chip'),function(c){c.classList.toggle('on',c.getAttribute('data-f')===filt.f);});
+  Array.prototype.forEach.call(document.querySelectorAll('#pick .chip'),function(c){c.classList.toggle('on',c.getAttribute('data-f')===filt.f);});
   var q=filt.q.trim().toLowerCase(),shown=0;
   items.forEach(function(it){
     var code=it[0],stock=it[3],sales=it[4];
@@ -359,12 +380,86 @@ $('csv').addEventListener('click',function(){
   a.download='액상_이동지시서.csv';document.body.appendChild(a);a.click();a.remove();
 });
 
-function renderAll(){renderPick();renderInbox();renderLive();renderResult();}
+// ---------- 불용 재고 ----------
+function spId(store,code){return S[store]+'__'+code;}
+function spQty(store,code){if(store===me&&spEdits.hasOwnProperty(code))return spEdits[code];var d=SP[spId(store,code)];return d?d.qty:0;}
+function claimed(fromName,code){var n=0;docs().forEach(function(d){if(d.from===fromName&&d.item===code&&d.status!=='no')n+=(d.status==='ok'?d.send:d.qty);});return n;}
+function renderSurplus(){
+  if(tab!=='surplus')return;
+  var chips=$('spChips');chips.textContent='';
+  var offers=Object.keys(SP).map(function(k){return SP[k];}).filter(function(d){return d&&d.qty>0&&d.store!==S[me]&&byCode[d.item];});
+  var cnt={};offers.forEach(function(d){cnt[d.store]=(cnt[d.store]||0)+1;});
+  [['all','전체 '+offers.length]].concat(S.filter(function(s){return cnt[s];}).map(function(s){return [s,s+' '+cnt[s]];})).forEach(function(c){
+    var b=el('button','chip'+(spF.store===c[0]?' on':''),c[1]);b.addEventListener('click',function(){spF.store=c[0];renderSurplus();});chips.appendChild(b);});
+  var list=$('spList');list.textContent='';
+  if(me<0){list.appendChild(el('div','empty','매장을 먼저 선택해 주세요'));return;}
+  var rows=offers.filter(function(d){return spF.store==='all'||d.store===spF.store;}).map(function(d){var left=Math.max(0,d.qty-claimed(d.store,d.item));return {d:d,left:left};});
+  rows.sort(function(a,b){return (b.left>0)-(a.left>0)||b.left-a.left;});
+  if(!rows.length)list.appendChild(el('div','empty','아직 등록된 불용 재고가 없습니다.'));
+  rows.forEach(function(r){
+    var d=r.d,it=byCode[d.item],fi=sIdx(d.store);
+    var c=el('div','card'+(r.left<=0?' done':''));
+    c.appendChild(el('div','from',d.store+' 불용'));
+    c.appendChild(el('div','nm',it[1]));
+    var sb=el('div','sb');sb.appendChild(document.createTextNode('등록 '+d.qty+' · 우리 판매 '));sb.appendChild(el('b','',String(it[4][me])));c.appendChild(sb);
+    var mineT=T[tid(me,d.item,fi)];if(mineT&&mineT.status!=='no')c.appendChild(el('div','taken','내가 가져감 '+(mineT.status==='ok'?mineT.send:mineT.qty)+'개'));
+    var bt=el('div','bt');var big=el('div','big',String(r.left));big.appendChild(el('small','','개 남음'));bt.appendChild(big);c.appendChild(bt);
+    if(r.left>0){
+      var tk=el('div','take');var inp=el('input');inp.type='number';inp.min=1;inp.max=r.left;inp.value=Math.min(r.left,1);inp.inputMode='numeric';
+      var b=el('button','btn','가져가기');
+      b.addEventListener('click',function(){var n=Math.max(0,Math.min(r.left,parseInt(inp.value,10)||0));if(!n)return;takeSurplus(d.item,fi,n);});
+      tk.appendChild(inp);tk.appendChild(b);c.appendChild(tk);
+    }
+    list.appendChild(c);
+  });
+  // 등록 표
+  var tb=$('spReg');tb.textContent='';
+  head(tb,[['액상'],['우리 재고',1],['3개월 판매',1],['불용 수량',1],['가져간 매장']]);
+  var q=spF.q.trim().toLowerCase(),shown=0;
+  items.forEach(function(it){
+    var code=it[0],stock=Math.max(0,it[3][me]),cur=spQty(me,code);
+    if(stock<=0&&cur<=0)return;
+    if(spF.mine&&cur<=0)return;
+    if(q&&it[1].toLowerCase().indexOf(q)<0)return;
+    if(++shown>200)return;
+    var tr=el('tr',cur>0?'mine':'');
+    var nc=cell(tr,it[1]);if(it[2])nc.appendChild(el('span','stop',' 판매중지'));
+    num(tr,stock);num(tr,it[4][me]);
+    var qc=el('td','n');var st=el('span','stp');var mi=el('button','','−');mi.disabled=cur<=0;
+    var inp=el('input');inp.type='number';inp.min=0;inp.max=stock;inp.value=cur;inp.inputMode='numeric';
+    var pl=el('button','','+');pl.disabled=cur>=stock;
+    mi.addEventListener('click',function(){setSp(code,cur-1,stock);});pl.addEventListener('click',function(){setSp(code,cur+1,stock);});
+    inp.addEventListener('change',function(){setSp(code,parseInt(inp.value,10)||0,stock);});
+    st.appendChild(mi);st.appendChild(inp);st.appendChild(pl);qc.appendChild(st);tr.appendChild(qc);
+    var who=docs().filter(function(d){return d.from===S[me]&&d.item===code&&d.status!=='no';}).map(function(d){return d.to.replace(/점$/,'')+' '+(d.status==='ok'?d.send:d.qty);});
+    cell(tr,who.join(', ')).className='taken';
+    tb.appendChild(tr);
+  });
+  if(!shown){var e=el('tr'),c2=el('td','empty','해당하는 액상이 없습니다.');c2.colSpan=5;e.appendChild(c2);tb.appendChild(e);}
+  $('spMine').classList.toggle('on',spF.mine);
+}
+function setSp(code,q,max){
+  q=Math.max(0,Math.min(max,q|0));spEdits[code]=q;
+  clearTimeout(spTimers[code]);spTimers[code]=setTimeout(function(){
+    if(!spCol||me<0)return;var ref=spCol.doc(spId(me,code));
+    (q>0?ref.set({store:S[me],item:code,qty:q,at:Date.now()}):ref.delete()).catch(function(){setStatus(false,'저장 실패 — 인터넷 연결을 확인해 주세요');});
+  },300);
+  renderSurplus();
+}
+function takeSurplus(code,from,n){
+  if(!col||me<0)return;
+  var d=T[tid(me,code,from)],base=(d&&d.status!=='no')?(d.status==='ok'?d.send:d.qty):0,q=Math.min(999,base+n),now=Date.now();
+  col.doc(tid(me,code,from)).set({to:S[me],from:S[from],item:code,qty:q,at:now,status:'ok',send:q,rat:now}).catch(function(){setStatus(false,'저장 실패 — 새로고침해 주세요');});
+}
+$('spQ').addEventListener('input',function(){spF.q=$('spQ').value;renderSurplus();});
+$('spMine').addEventListener('click',function(){spF.mine=!spF.mine;renderSurplus();});
+
+function renderAll(){renderPick();renderInbox();renderSurplus();renderLive();renderResult();}
 
 // ---------- 이벤트 ----------
 $('chg').addEventListener('click',openGate);
 $('q').addEventListener('input',function(){filt.q=$('q').value;renderPick();});
-Array.prototype.forEach.call(document.querySelectorAll('.chip'),function(c){c.addEventListener('click',function(){filt.f=c.getAttribute('data-f');renderPick();});});
+Array.prototype.forEach.call(document.querySelectorAll('#pick .chip'),function(c){c.addEventListener('click',function(){filt.f=c.getAttribute('data-f');renderPick();});});
 $('mysum').addEventListener('click',function(){filt.f='sel';renderPick();});
 $('ypill').addEventListener('click',function(){document.querySelector('.tab[data-tab=inbox]').click();});
 var clearArmed=false,clearT=null;
@@ -379,7 +474,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(t){
   t.addEventListener('click',function(){
     Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.toggle('on',x===t);});
     tab=t.getAttribute('data-tab');
-    ['pick','inbox','live','result'].forEach(function(k){$(k).hidden=k!==tab;});
+    ['pick','inbox','surplus','live','result'].forEach(function(k){$(k).hidden=k!==tab;});
     renderAll();
   });
 });
@@ -390,6 +485,9 @@ renderAll();
 try{
   firebase.initializeApp(cfg);
   col=firebase.firestore().collection('transfers');
+  spCol=firebase.firestore().collection('surplus');
+  spCol.onSnapshot(function(qs){var m={};qs.forEach(function(d){m[d.id]=d.data();});SP=m;
+    Object.keys(spEdits).forEach(function(k){var d=SP[spId(me,k)];if((d?d.qty:0)===spEdits[k])delete spEdits[k];});renderSurplus();},function(){});
   var timeout=setTimeout(function(){setStatus(false,'연결이 늦어지고 있습니다');},10000);
   col.onSnapshot(function(qs){
     clearTimeout(timeout);
