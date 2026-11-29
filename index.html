@@ -58,6 +58,18 @@ th{background:var(--chip)}td.n,th.n{text-align:right}
 .others{margin-top:5px;font-size:12.5px;color:#7a4b00;background:#fff4dc;border-radius:6px;padding:4px 8px}
 tr.mine td{background:#fff4dc;font-weight:700}
 .tm{color:var(--sub);white-space:nowrap}
+.dbtn{margin-top:6px;padding:4px 10px;font-size:12.5px}
+.dt{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+.dh,.dr{display:grid;grid-template-columns:92px 1fr 1fr;gap:10px;align-items:center;padding:6px 4px;font-size:13px}
+.dh{color:var(--sub);font-size:12px;font-weight:700;border-bottom:1px solid var(--line)}
+.dr{border-bottom:1px solid var(--line)}
+.dr.me{background:#fff4dc;border-radius:6px;font-weight:700}
+.dr.tot{border-bottom:0;font-weight:800;background:var(--chip);border-radius:6px}
+.bar{position:relative;height:22px;background:#f4f1ea;border-radius:5px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.bar.st i{background:#9ec5a8}.bar.sl i{background:#e3b85a}
+.bar b{position:relative;z-index:1;padding:0 7px;line-height:22px;font-size:13px}
+.bar.z b{color:#aaa;font-weight:400}
 </style>
 </head>
 <body>
@@ -186,7 +198,9 @@ function renderPick(){
     nm.addEventListener('click',function(){open[code]=!open[code];renderPick();});
     var meta=document.createElement('div');meta.className='meta';
     meta.textContent='우리 매장 보유 '+stock[me]+' · 3개월 판매 '+sales[me]+'  |  다른 매장 보유 '+others+' · 전체 판매 '+sumSales;
-    left.appendChild(nm);left.appendChild(meta);
+    var db=document.createElement('button');db.className='chip dbtn'+(open[code]?' on':'');db.textContent=open[code]?'상세보기 닫기 ▴':'매장별 보유·판매 상세보기 ▾';
+    db.addEventListener('click',function(){open[code]=!open[code];renderPick();});
+    left.appendChild(nm);left.appendChild(meta);left.appendChild(db);
     var st=document.createElement('div');st.className='stepper';
     var minus=document.createElement('button');minus.textContent='−';minus.disabled=mine<=0;
     var inp=document.createElement('input');inp.type='number';inp.min=0;inp.max=others;inp.value=mine;inp.inputMode='numeric';
@@ -211,15 +225,21 @@ function renderPick(){
       }
     }
     if(open[code]){
-      var d=document.createElement('div');d.className='detail';
-      var tb=document.createElement('table');
-      var h=document.createElement('tr');['매장','보유','3개월 판매'].forEach(function(x,i){var th=document.createElement('th');th.textContent=x;if(i)th.className='n';h.appendChild(th);});tb.appendChild(h);
-      for(var s=0;s<N;s++){
-        var tr=document.createElement('tr');
-        [S[s],stock[s],sales[s]].forEach(function(x,i){var td=document.createElement('td');td.textContent=x;if(i)td.className='n';tr.appendChild(td);});
-        tb.appendChild(tr);
-      }
-      d.appendChild(tb);el.appendChild(d);
+      var d=document.createElement('div');d.className='dt';
+      var mxS=Math.max.apply(null,stock.concat([1])),mxL=Math.max.apply(null,sales.concat([1]));
+      var hd=document.createElement('div');hd.className='dh';['매장','보유 수량','최근 3개월 판매'].forEach(function(x){var c=document.createElement('div');c.textContent=x;hd.appendChild(c);});d.appendChild(hd);
+      var mkBar=function(cls,v,mx){var w=document.createElement('div');w.className='bar '+cls+(v?'':' z');var i=document.createElement('i');i.style.width=(v/mx*100)+'%';var t=document.createElement('b');t.textContent=v+'개';w.appendChild(i);w.appendChild(t);return w;};
+      var order=[];for(var s=0;s<N;s++)order.push(s);
+      order.sort(function(x,y){return (y===me)-(x===me)||sales[y]-sales[x]||stock[y]-stock[x];});
+      order.forEach(function(s){
+        var r=document.createElement('div');r.className='dr'+(s===me?' me':'');
+        var n=document.createElement('div');n.textContent=S[s]+(s===me?' (우리)':'');
+        r.appendChild(n);r.appendChild(mkBar('st',stock[s],mxS));r.appendChild(mkBar('sl',sales[s],mxL));d.appendChild(r);
+      });
+      var tt=document.createElement('div');tt.className='dr tot';var tn=document.createElement('div');tn.textContent='전체 합계';
+      var t1=document.createElement('div');t1.textContent=sumStock+'개';var t2=document.createElement('div');t2.textContent=sumSales+'개';
+      tt.appendChild(tn);tt.appendChild(t1);tt.appendChild(t2);d.appendChild(tt);
+      el.appendChild(d);
     }
     list.appendChild(el);
   });
